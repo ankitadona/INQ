@@ -80,7 +80,7 @@ def get_admin_queues_overview(db: Session = Depends(get_db), user: AdminUser = D
     """
     Returns full queue breakdown for staff dashboard.
     """
-    services = ["dean", "printing", "cafe"] if user.department == "all" else [user.department]
+    services = [user.department]
     overview = {}
 
     for s_id in services:
@@ -231,14 +231,10 @@ def complete_current_token(service_id: str, db: Session = Depends(get_db), user:
 def reset_queue(service_id: str, db: Session = Depends(get_db), user: AdminUser = Depends(current_staff)):
     """
     Clears all active tokens for a service to allow fresh testing.
-    If service_id is 'all', clears all tokens across all services.
     """
     service_id = service_id.lower()
     require_department(user, service_id)
-    if service_id == "all":
-        db.query(TokenRecord).filter(is_today()).delete()
-    else:
-        db.query(TokenRecord).filter(is_today(), TokenRecord.service_id == service_id).delete()
+    db.query(TokenRecord).filter(is_today(), TokenRecord.service_id == service_id).delete()
     db.commit()
 
     return {"message": f"Queue for {service_id} has been reset."}

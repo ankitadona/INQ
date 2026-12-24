@@ -17,5 +17,3 @@ services:
         sync: false
       - key: CAFE_PASSWORD
         sync: false
-      - key: ADMIN_PASSWORD
-        sync: false
