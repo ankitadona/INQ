@@ -19,7 +19,7 @@ class TokenRecord(Base):
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     service_id = Column(String(50), index=True, nullable=False)  # "dean", "printing", "cafe"
-    token_number = Column(String(50), unique=True, index=True, nullable=False)
+    token_number = Column(String(50), index=True, nullable=False)
     sequence = Column(Integer, nullable=False)
     status = Column(String(30), default="waiting", index=True)  # waiting, serving, completed, cancelled
     service_option = Column(String(100), nullable=True)  # e.g., "Document Verification"

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.database import get_db
+from app.utils.clock import is_today
 from app.models.models import MenuItem, ServiceQueue, TokenRecord
 from app.schemas.schemas import CafeTokenRequest, TokenResponse
 from app.utils.queue_helpers import (
@@ -48,13 +49,13 @@ def get_cafe_status(db: Session = Depends(get_db)):
     """
     waiting_count = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == "cafe", TokenRecord.status == "waiting")
+        .filter(is_today(), TokenRecord.service_id == "cafe", TokenRecord.status == "waiting")
         .count()
     )
 
     serving_token = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == "cafe", TokenRecord.status == "serving")
+        .filter(is_today(), TokenRecord.service_id == "cafe", TokenRecord.status == "serving")
         .first()
     )
 
@@ -85,7 +86,7 @@ def place_cafe_order(req: CafeTokenRequest, db: Session = Depends(get_db)):
 
     waiting_count = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == "cafe", TokenRecord.status == "waiting")
+        .filter(is_today(), TokenRecord.service_id == "cafe", TokenRecord.status == "waiting")
         .count()
     )
 

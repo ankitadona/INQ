@@ -1,5 +1,5 @@
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.models import AdminUser, ServiceQueue, TokenRecord
@@ -8,30 +8,11 @@ from app.utils.queue_helpers import (
     estimate_cafe_prep_time,
     estimate_dean_wait_time,
     estimate_printing_time,
-    hash_password,
-    verify_password,
 )
+from app.utils.auth import create_token, current_staff, require_department, verify_password
+from app.utils.clock import is_today
 
 router = APIRouter(prefix="/admin", tags=["Admin & Staff Controls"])
-
-
-def seed_admin_users_if_empty(db: Session):
-    default_users = [
-        {"username": "dean", "password": "dean123", "role": "dean_staff", "department": "dean"},
-        {"username": "printing", "password": "print123", "role": "printing_staff", "department": "printing"},
-        {"username": "cafe", "password": "cafe123", "role": "cafe_staff", "department": "cafe"},
-        {"username": "admin", "password": "admin123", "role": "super_admin", "department": "all"},
-    ]
-
-    if db.query(AdminUser).count() == 0:
-        for u in default_users:
-            db.add(AdminUser(
-                username=u["username"],
-                hashed_password=hash_password(u["password"]),
-                role=u["role"],
-                department=u["department"],
-            ))
-        db.commit()
 
 
 # =========================
@@ -40,22 +21,12 @@ def seed_admin_users_if_empty(db: Session):
 
 @router.post("/login", response_model=LoginResponse)
 def staff_login(req: LoginRequest, db: Session = Depends(get_db)):
-    """
-    Staff login endpoint.
-    Default credentials:
-      dean / dean123
-      printing / print123
-      cafe / cafe123
-      admin / admin123
-    """
-    seed_admin_users_if_empty(db)
-
+    """Staff login. Passwords are set through environment variables."""
     user = db.query(AdminUser).filter(AdminUser.username == req.username).first()
     if not user or not verify_password(req.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid username or password")
 
-    # Simple session token
-    token = f"inq_token_{user.username}_{user.role}"
+    token = create_token(user)
 
     return LoginResponse(
         token=token,
@@ -75,7 +46,7 @@ def recalculate_service_queue(db: Session, service_id: str):
     """
     waiting_tokens = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
+        .filter(is_today(), TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
         .order_by(TokenRecord.sequence.asc())
         .all()
     )
@@ -105,30 +76,30 @@ def recalculate_service_queue(db: Session, service_id: str):
 # =========================
 
 @router.get("/queues")
-def get_admin_queues_overview(db: Session = Depends(get_db)):
+def get_admin_queues_overview(db: Session = Depends(get_db), user: AdminUser = Depends(current_staff)):
     """
     Returns full queue breakdown for staff dashboard.
     """
-    services = ["dean", "printing", "cafe"]
+    services = ["dean", "printing", "cafe"] if user.department == "all" else [user.department]
     overview = {}
 
     for s_id in services:
         currently_serving = (
             db.query(TokenRecord)
-            .filter(TokenRecord.service_id == s_id, TokenRecord.status == "serving")
+            .filter(is_today(), TokenRecord.service_id == s_id, TokenRecord.status == "serving")
             .first()
         )
 
         waiting_list = (
             db.query(TokenRecord)
-            .filter(TokenRecord.service_id == s_id, TokenRecord.status == "waiting")
+            .filter(is_today(), TokenRecord.service_id == s_id, TokenRecord.status == "waiting")
             .order_by(TokenRecord.sequence.asc())
             .all()
         )
 
         completed_count = (
             db.query(TokenRecord)
-            .filter(TokenRecord.service_id == s_id, TokenRecord.status == "completed")
+            .filter(is_today(), TokenRecord.service_id == s_id, TokenRecord.status == "completed")
             .count()
         )
 
@@ -160,17 +131,18 @@ def get_admin_queues_overview(db: Session = Depends(get_db)):
 # =========================
 
 @router.post("/{service_id}/start-serving", response_model=AdminActionResponse)
-def start_serving_next(service_id: str, db: Session = Depends(get_db)):
+def start_serving_next(service_id: str, db: Session = Depends(get_db), user: AdminUser = Depends(current_staff)):
     """
     Staff clicks 'Start Serving' on dashboard.
     Moves the next student in line from waiting -> serving.
     """
     service_id = service_id.lower()
+    require_department(user, service_id)
 
     # Find next waiting student
     next_token = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
+        .filter(is_today(), TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
         .order_by(TokenRecord.sequence.asc())
         .first()
     )
@@ -187,7 +159,7 @@ def start_serving_next(service_id: str, db: Session = Depends(get_db)):
 
     remaining = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
+        .filter(is_today(), TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
         .count()
     )
 
@@ -204,16 +176,17 @@ def start_serving_next(service_id: str, db: Session = Depends(get_db)):
 # =========================
 
 @router.post("/{service_id}/complete", response_model=AdminActionResponse)
-def complete_current_token(service_id: str, db: Session = Depends(get_db)):
+def complete_current_token(service_id: str, db: Session = Depends(get_db), user: AdminUser = Depends(current_staff)):
     """
     Staff finishes the student's work and clicks 'Complete'.
     Marks serving token completed, queue count decreases, and backend recalculates next positions.
     """
     service_id = service_id.lower()
+    require_department(user, service_id)
 
     serving_token = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == service_id, TokenRecord.status == "serving")
+        .filter(is_today(), TokenRecord.service_id == service_id, TokenRecord.status == "serving")
         .first()
     )
 
@@ -221,7 +194,7 @@ def complete_current_token(service_id: str, db: Session = Depends(get_db)):
         # Fallback: complete earliest waiting token if none marked serving
         serving_token = (
             db.query(TokenRecord)
-            .filter(TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
+            .filter(is_today(), TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
             .order_by(TokenRecord.sequence.asc())
             .first()
         )
@@ -238,7 +211,7 @@ def complete_current_token(service_id: str, db: Session = Depends(get_db)):
 
     remaining = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
+        .filter(is_today(), TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
         .count()
     )
 
@@ -255,16 +228,17 @@ def complete_current_token(service_id: str, db: Session = Depends(get_db)):
 # =========================
 
 @router.post("/{service_id}/reset")
-def reset_queue(service_id: str, db: Session = Depends(get_db)):
+def reset_queue(service_id: str, db: Session = Depends(get_db), user: AdminUser = Depends(current_staff)):
     """
     Clears all active tokens for a service to allow fresh testing.
     If service_id is 'all', clears all tokens across all services.
     """
     service_id = service_id.lower()
+    require_department(user, service_id)
     if service_id == "all":
-        db.query(TokenRecord).delete()
+        db.query(TokenRecord).filter(is_today()).delete()
     else:
-        db.query(TokenRecord).filter(TokenRecord.service_id == service_id).delete()
+        db.query(TokenRecord).filter(is_today(), TokenRecord.service_id == service_id).delete()
     db.commit()
 
     return {"message": f"Queue for {service_id} has been reset."}

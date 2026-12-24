@@ -532,11 +532,6 @@ nav {
 
         <div class="login-error" id="loginError">Invalid username or password.</div>
 
-        <p class="creds-hint">
-            dean / dean123 &nbsp;·&nbsp; printing / print123<br>
-            cafe / cafe123 &nbsp;·&nbsp; admin / admin123
-        </p>
-
     </div>
 
 </div>
@@ -588,6 +583,17 @@ const SERVICE_COLORS = {
     printing: { accent: "#5B9FE8", label: "PRINTING SHOP" },
     cafe:     { accent: "#e58a4a", label: "CAMPUS CAFÉ" },
 };
+
+
+function authHeaders() {
+    return { Authorization: `Bearer ${authToken}` };
+}
+
+function escapeHtml(text) {
+    const el = document.createElement("div");
+    el.textContent = text;
+    return el.innerHTML;
+}
 
 
 // ── LOGIN ──
@@ -658,10 +664,11 @@ async function loadDashboard() {
     try {
         // Fetch queue overview
         const [overviewRes, deanRes] = await Promise.all([
-            fetch(`${API}/admin/queues`),
+            fetch(`${API}/admin/queues`, { headers: authHeaders() }),
             fetch(`${API}/dean/status`),
         ]);
 
+        if (overviewRes.status === 401) { logout(); return; }
         if (!overviewRes.ok) return;
 
         const overview = await overviewRes.json();
@@ -689,7 +696,7 @@ async function loadDashboard() {
 function renderPanels(overview) {
 
     const container = document.getElementById("panels");
-    const services  = ["dean", "printing", "cafe"];
+    const services  = ["dean", "printing", "cafe"].filter(s => overview[s]);
 
     container.innerHTML = services.map(sid => {
 
@@ -718,7 +725,7 @@ function renderPanels(overview) {
         const queueRows = waiting.slice(0, 6).map((t, i) =>
             `<div class="queue-item">
                 <span class="q-token">${t.token_number}</span>
-                <span class="q-service">${t.service_option || "—"}</span>
+                <span class="q-service">${escapeHtml(t.service_option || "—")}</span>
                 <span class="q-time">${t.estimated_time || "—"}</span>
             </div>`
         ).join("") || `<div class="empty-queue">No one waiting</div>`;
@@ -741,7 +748,7 @@ function renderPanels(overview) {
                 <div class="serving-label">NOW SERVING</div>
                 ${serving
                     ? `<div class="serving-token">${serving.token_number}</div>
-                       <div class="serving-option">${serving.service_option || ""}</div>`
+                       <div class="serving-option">${escapeHtml(serving.service_option || "")}</div>`
                     : `<div class="serving-token empty">Nothing serving</div>`}
             </div>
 
@@ -789,9 +796,9 @@ function renderPanels(overview) {
 
 async function startServing(serviceId) {
     try {
-        const res = await fetch(`${API}/admin/${serviceId}/start-serving`, { method: "POST" });
+        const res = await fetch(`${API}/admin/${serviceId}/start-serving`, { method: "POST", headers: authHeaders() });
         const data = await res.json();
-        showToast(data.message || "Started serving");
+        showToast(data.message || data.detail || "Started serving");
         loadDashboard();
     } catch (e) {
         showToast("Error: could not start serving");
@@ -800,9 +807,9 @@ async function startServing(serviceId) {
 
 async function completeToken(serviceId) {
     try {
-        const res = await fetch(`${API}/admin/${serviceId}/complete`, { method: "POST" });
+        const res = await fetch(`${API}/admin/${serviceId}/complete`, { method: "POST", headers: authHeaders() });
         const data = await res.json();
-        showToast(data.message || "Token completed");
+        showToast(data.message || data.detail || "Token completed");
         loadDashboard();
     } catch (e) {
         showToast("Error: could not complete token");
@@ -812,9 +819,9 @@ async function completeToken(serviceId) {
 async function resetQueue(serviceId) {
     if (!confirm(`Reset ALL tokens for ${serviceId}? This cannot be undone.`)) return;
     try {
-        const res = await fetch(`${API}/admin/${serviceId}/reset`, { method: "POST" });
+        const res = await fetch(`${API}/admin/${serviceId}/reset`, { method: "POST", headers: authHeaders() });
         const data = await res.json();
-        showToast(data.message || "Queue reset");
+        showToast(data.message || data.detail || "Queue reset");
         loadDashboard();
     } catch (e) {
         showToast("Error: could not reset queue");

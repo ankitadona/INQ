@@ -2,11 +2,19 @@ import sys
 import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+for name in ("DEAN", "PRINTING", "CAFE", "ADMIN"):
+    os.environ[f"{name}_PASSWORD"] = f"test-{name.lower()}"
+
 from fastapi.testclient import TestClient
 from app.main import app, init_database
 from app.database import Base, engine
 
 client = TestClient(app)
+
+
+def staff(name):
+    res = client.post("/api/admin/login", json={"username": name, "password": f"test-{name}"})
+    return {"Authorization": f"Bearer {res.json()['token']}"}
 
 def setup_module(module):
     # Ensure fresh DB initialization
@@ -50,13 +58,13 @@ def test_dean_workflow():
     assert status_after["waiting_count"] == initial_waiting + 1
 
     # 4. Dean staff starts serving next student
-    serve_res = client.post("/api/admin/dean/start-serving")
+    serve_res = client.post("/api/admin/dean/start-serving", headers=staff("dean"))
     assert serve_res.status_code == 200
     serve_data = serve_res.json()
     assert "Now serving token" in serve_data["message"]
 
     # 5. Dean staff completes work
-    comp_res = client.post("/api/admin/dean/complete")
+    comp_res = client.post("/api/admin/dean/complete", headers=staff("dean"))
     assert comp_res.status_code == 200
     assert "Completed token" in comp_res.json()["message"]
 
@@ -111,7 +119,7 @@ def test_admin_authentication():
     # Valid login
     login_res = client.post("/api/admin/login", json={
         "username": "dean",
-        "password": "dean123"
+        "password": "test-dean"
     })
     assert login_res.status_code == 200
     assert "token" in login_res.json()
@@ -125,12 +133,20 @@ def test_admin_authentication():
     assert bad_login.status_code == 401
 
 def test_admin_queues_overview():
-    res = client.get("/api/admin/queues")
+    res = client.get("/api/admin/queues", headers=staff("admin"))
     assert res.status_code == 200
     data = res.json()
     assert "dean" in data
     assert "printing" in data
     assert "cafe" in data
+
+def test_staff_actions_are_protected():
+    assert client.get("/api/admin/queues").status_code == 401
+    assert client.post("/api/admin/dean/reset").status_code == 401
+    assert client.patch("/api/tokens/D-001/status", json={"status": "cancelled"}).status_code == 401
+    fake = {"Authorization": "Bearer inq_token_admin_super_admin"}
+    assert client.post("/api/admin/all/reset", headers=fake).status_code == 401
+    assert client.post("/api/admin/dean/reset", headers=staff("cafe")).status_code == 403
 
 if __name__ == "__main__":
     setup_module(None)
