@@ -12,7 +12,7 @@ from app.routers import (
     queues_router,
     tokens_router,
 )
-from app.utils.queue_helpers import hash_password
+from app.utils.auth import sync_staff
 
 
 def init_database():
@@ -53,15 +53,7 @@ def init_database():
             ])
             db.commit()
 
-        # Seed admin users
-        if db.query(AdminUser).count() == 0:
-            db.add_all([
-                AdminUser(username="dean", hashed_password=hash_password("dean123"), role="dean_staff", department="dean"),
-                AdminUser(username="printing", hashed_password=hash_password("print123"), role="printing_staff", department="printing"),
-                AdminUser(username="cafe", hashed_password=hash_password("cafe123"), role="cafe_staff", department="cafe"),
-                AdminUser(username="admin", hashed_password=hash_password("admin123"), role="super_admin", department="all"),
-            ])
-            db.commit()
+        sync_staff(db)
 
         # Seed café menu
         if db.query(MenuItem).count() == 0:

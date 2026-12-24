@@ -1,8 +1,8 @@
-import hashlib
 from datetime import datetime, time, timedelta
 from typing import Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
 from app.models.models import TokenRecord
+from app.utils.clock import is_today, now_ist
 
 
 # =========================
@@ -15,7 +15,7 @@ def is_dean_office_open(current_dt: Optional[datetime] = None) -> Tuple[bool, st
     9:00 AM – 1:00 PM and 3:00 PM – 5:00 PM.
     """
     if current_dt is None:
-        current_dt = datetime.now()
+        current_dt = now_ist()
 
     cur_time = current_dt.time()
     slot1_start = time(9, 0)
@@ -78,7 +78,7 @@ def estimate_printing_time(jobs_ahead: int, copies: int = 1, is_colour: bool = F
 
     # Base calculation: ~0.8 minutes per job ahead + small buffer for copies/color
     base_minutes = max(1, round(1 + (jobs_ahead * 0.8) + (copies * 0.1) + (1 if is_colour else 0)))
-    ready_dt = datetime.now() + timedelta(minutes=base_minutes)
+    ready_dt = now_ist() + timedelta(minutes=base_minutes)
     ready_time_str = ready_dt.strftime("%I:%M %p").lstrip("0")
 
     return base_minutes, f"~{base_minutes} mins ({ready_time_str})"
@@ -107,7 +107,7 @@ def estimate_cafe_prep_time(orders_ahead: int, items: List[Dict]) -> Tuple[int, 
 
     total_wait_minutes = base_item_prep + (orders_ahead * 2)
 
-    start_dt = datetime.now() + timedelta(minutes=total_wait_minutes)
+    start_dt = now_ist() + timedelta(minutes=total_wait_minutes)
     end_dt = start_dt + timedelta(minutes=5)
     start_str = start_dt.strftime("%I:%M").lstrip("0")
     end_str = end_dt.strftime("%I:%M %p").lstrip("0")
@@ -127,7 +127,7 @@ def estimate_dean_wait_time(students_ahead: int, avg_duration_minutes: int = 3) 
         return 0, "No wait (Walk in)"
 
     wait_minutes = max(avg_duration_minutes, students_ahead * avg_duration_minutes)
-    ready_dt = datetime.now() + timedelta(minutes=wait_minutes)
+    ready_dt = now_ist() + timedelta(minutes=wait_minutes)
     ready_time_str = ready_dt.strftime("%I:%M %p").lstrip("0")
 
     return wait_minutes, ready_time_str
@@ -143,7 +143,7 @@ def generate_token_number(db: Session, service_id: str, prefix: str) -> Tuple[st
     """
     last_token = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == service_id)
+        .filter(is_today(), TokenRecord.service_id == service_id)
         .order_by(TokenRecord.sequence.desc())
         .first()
     )
@@ -173,19 +173,5 @@ def calculate_estimated_time(service_id: str, count: int, avg_duration_minutes: 
         _, est_str = estimate_cafe_prep_time(count, [])
         return est_str
     else:
-        from datetime import datetime, timedelta
-        ready_dt = datetime.now() + timedelta(minutes=count * avg_duration_minutes)
+        ready_dt = now_ist() + timedelta(minutes=count * avg_duration_minutes)
         return ready_dt.strftime("%I:%M %p").lstrip("0")
-
-
-# =========================
-# PASSWORD HASHING
-# =========================
-
-def hash_password(password: str) -> str:
-    salt = "inq_campus_salt"
-    return hashlib.sha256(f"{salt}{password}".encode()).hexdigest()
-
-
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return hash_password(plain_password) == hashed_password

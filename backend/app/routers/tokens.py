@@ -2,7 +2,9 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models.models import ServiceQueue, TokenRecord
+from app.models.models import AdminUser, ServiceQueue, TokenRecord
+from app.utils.auth import current_staff, require_department
+from app.utils.clock import is_today
 from app.schemas.schemas import (
     CafeTokenRequest,
     DeanTokenRequest,
@@ -25,7 +27,7 @@ def _get_people_ahead(db: Session, token: TokenRecord) -> int:
     return (
         db.query(TokenRecord)
         .filter(
-            TokenRecord.service_id == token.service_id,
+            is_today(), TokenRecord.service_id == token.service_id,
             TokenRecord.status == "waiting",
             TokenRecord.sequence < token.sequence,
         )
@@ -46,7 +48,7 @@ def join_dean_queue(req: DeanTokenRequest, db: Session = Depends(get_db)):
 
     waiting_count = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == "dean", TokenRecord.status == "waiting")
+        .filter(is_today(), TokenRecord.service_id == "dean", TokenRecord.status == "waiting")
         .count()
     )
 
@@ -92,7 +94,7 @@ def join_printing_queue(req: PrintingTokenRequest, db: Session = Depends(get_db)
 
     waiting_count = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == "printing", TokenRecord.status == "waiting")
+        .filter(is_today(), TokenRecord.service_id == "printing", TokenRecord.status == "waiting")
         .count()
     )
 
@@ -141,7 +143,7 @@ def join_cafe_queue(req: CafeTokenRequest, db: Session = Depends(get_db)):
 
     waiting_count = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == "cafe", TokenRecord.status == "waiting")
+        .filter(is_today(), TokenRecord.service_id == "cafe", TokenRecord.status == "waiting")
         .count()
     )
 
@@ -187,6 +189,7 @@ def get_token_status(token_number: str, db: Session = Depends(get_db)):
     token = (
         db.query(TokenRecord)
         .filter(TokenRecord.token_number == token_number)
+        .order_by(TokenRecord.id.desc())
         .first()
     )
 
@@ -211,7 +214,8 @@ def get_token_status(token_number: str, db: Session = Depends(get_db)):
 def update_token_status(
     token_number: str,
     update: TokenStatusUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: AdminUser = Depends(current_staff),
 ):
     """
     Operator endpoint: call next token ('serving'), complete ('completed'), or cancel ('cancelled').
@@ -220,11 +224,13 @@ def update_token_status(
     token = (
         db.query(TokenRecord)
         .filter(TokenRecord.token_number == token_number)
+        .order_by(TokenRecord.id.desc())
         .first()
     )
 
     if not token:
         raise HTTPException(status_code=404, detail="Token not found")
+    require_department(user, token.service_id)
 
     token.status = update.status.lower()
     if token.status in ["completed", "cancelled"]:

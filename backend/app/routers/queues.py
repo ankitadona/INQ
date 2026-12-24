@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
+from app.utils.clock import is_today
 from app.models.models import ServiceQueue, TokenRecord
 from app.schemas.schemas import GlobalStatusResponse, QueueStatus
 from app.utils.queue_helpers import (
@@ -58,7 +59,7 @@ def get_all_queues_status(db: Session = Depends(get_db)):
         service_record = db.query(ServiceQueue).filter(ServiceQueue.id == s_id).first()
         waiting_count = (
             db.query(TokenRecord)
-            .filter(TokenRecord.service_id == s_id, TokenRecord.status == "waiting")
+            .filter(is_today(), TokenRecord.service_id == s_id, TokenRecord.status == "waiting")
             .count()
         )
 
@@ -105,7 +106,7 @@ def get_single_queue(service_id: str, db: Session = Depends(get_db)):
 
     waiting_count = (
         db.query(TokenRecord)
-        .filter(TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
+        .filter(is_today(), TokenRecord.service_id == service_id, TokenRecord.status == "waiting")
         .count()
     )
 
