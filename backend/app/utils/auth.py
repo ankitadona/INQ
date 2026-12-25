@@ -19,7 +19,6 @@ STAFF = [
     ("dean", "dean_staff", "dean", "DEAN_PASSWORD"),
     ("printing", "printing_staff", "printing", "PRINTING_PASSWORD"),
     ("cafe", "cafe_staff", "cafe", "CAFE_PASSWORD"),
-    ("admin", "super_admin", "all", "ADMIN_PASSWORD"),
 ]
 
 
@@ -36,6 +35,9 @@ def verify_password(password: str, stored: str) -> bool:
 
 def sync_staff(db: Session):
     """Passwords come from the environment. An account with no password set cannot sign in."""
+    # Remove any other account, such as the old all-access "admin"
+    names = [username for username, *_ in STAFF]
+    db.query(AdminUser).filter(AdminUser.username.not_in(names)).delete()
     for username, role, department, env in STAFF:
         user = db.query(AdminUser).filter(AdminUser.username == username).first()
         if not user:
@@ -72,5 +74,5 @@ def current_staff(authorization: str = Header(None), db: Session = Depends(get_d
 
 
 def require_department(user: AdminUser, service_id: str):
-    if user.department not in ("all", service_id):
+    if user.department != service_id:
         raise HTTPException(status_code=403, detail="Not allowed for this department")

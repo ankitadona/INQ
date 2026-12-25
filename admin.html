@@ -649,6 +649,7 @@ async function doLogin() {
 
 function logout() {
     authToken = null;
+    document.getElementById("panels").innerHTML = "";
     clearInterval(refreshInterval);
     document.getElementById("loginScreen").style.display    = "flex";
     document.getElementById("dashboardScreen").style.display = "none";
@@ -673,6 +674,8 @@ async function loadDashboard() {
 
         const overview = await overviewRes.json();
         const deanStatus = deanRes.ok ? await deanRes.json() : null;
+
+        document.getElementById("deanHours").style.display = overview.dean ? "" : "none";
 
         if (deanStatus) {
             const hoursEl = document.getElementById("deanHours");

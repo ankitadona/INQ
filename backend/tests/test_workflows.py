@@ -2,7 +2,7 @@ import sys
 import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-for name in ("DEAN", "PRINTING", "CAFE", "ADMIN"):
+for name in ("DEAN", "PRINTING", "CAFE"):
     os.environ[f"{name}_PASSWORD"] = f"test-{name.lower()}"
 
 from fastapi.testclient import TestClient
@@ -133,19 +133,19 @@ def test_admin_authentication():
     assert bad_login.status_code == 401
 
 def test_admin_queues_overview():
-    res = client.get("/api/admin/queues", headers=staff("admin"))
-    assert res.status_code == 200
-    data = res.json()
-    assert "dean" in data
-    assert "printing" in data
-    assert "cafe" in data
+    for name in ("dean", "printing", "cafe"):
+        res = client.get("/api/admin/queues", headers=staff(name))
+        assert res.status_code == 200
+        assert list(res.json()) == [name]
+    login = client.post("/api/admin/login", json={"username": "admin", "password": "admin123"})
+    assert login.status_code == 401
 
 def test_staff_actions_are_protected():
     assert client.get("/api/admin/queues").status_code == 401
     assert client.post("/api/admin/dean/reset").status_code == 401
     assert client.patch("/api/tokens/D-001/status", json={"status": "cancelled"}).status_code == 401
     fake = {"Authorization": "Bearer inq_token_admin_super_admin"}
-    assert client.post("/api/admin/all/reset", headers=fake).status_code == 401
+    assert client.post("/api/admin/dean/reset", headers=fake).status_code == 401
     assert client.post("/api/admin/dean/reset", headers=staff("cafe")).status_code == 403
 
 if __name__ == "__main__":

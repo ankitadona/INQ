@@ -262,18 +262,6 @@ const API_BASE_URL = window.INQ_API || (function() {
 
 let backendConnected = false;
 
-function updateHero(dean) {
-    const set = (id, value) => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = value;
-    };
-    // estimated_time is a clock time such as "10:35 AM" when people are waiting
-    const isClock = /^\d{1,2}:\d{2}/.test(dean.estimated_time);
-    set("hero-count", dean.count);
-    set("hero-time", !dean.is_open ? "Closed" : isClock ? dean.estimated_time : "Now");
-    set("hero-wait", dean.count ? `${dean.count * 3} MIN` : "NO WAIT");
-}
-
 async function fetchLiveQueueStatus() {
     try {
         const response = await fetch(`${API_BASE_URL}/queues/status`);
@@ -286,7 +274,6 @@ async function fetchLiveQueueStatus() {
             queueData.dean.count = liveData.dean.count;
             queueData.dean.time = liveData.dean.estimated_time;
             updateService("dean");
-            updateHero(liveData.dean);
         }
 
         if (liveData.printing) {
