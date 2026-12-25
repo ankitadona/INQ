@@ -1,14 +1,17 @@
+import hmac
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.models import AdminUser, ServiceQueue, TokenRecord
-from app.utils.auth import current_staff, require_department
+from app.utils.auth import cancel_code, current_staff, require_department
+from app.routers.admin import recalculate_service_queue
 from app.utils.clock import is_today
 from app.schemas.schemas import (
     CafeTokenRequest,
     DeanTokenRequest,
     PrintingTokenRequest,
+    TokenCancel,
     TokenResponse,
     TokenStatusUpdate,
 )
@@ -203,11 +206,28 @@ def get_token_status(token_number: str, db: Session = Depends(get_db)):
         token_number=token.token_number,
         service_id=token.service_id,
         people_ahead=ahead,
+        estimated_wait_minutes=token.estimated_wait_minutes,
         estimated_time=token.estimated_time or "Now",
         status=token.status,
         created_at=token.created_at,
         meta_info=token.meta_info,
     )
+
+
+@router.post("/{token_number}/cancel")
+def cancel_own_token(token_number: str, req: TokenCancel, db: Session = Depends(get_db)):
+    """A student leaves the queue. Only waiting tokens can be cancelled."""
+    candidates = db.query(TokenRecord).filter(is_today(), TokenRecord.token_number == token_number.upper()).all()
+    token = next((t for t in candidates if hmac.compare_digest(cancel_code(t).encode(), req.code.encode())), None)
+    if not token:
+        raise HTTPException(status_code=404, detail="Token not found")
+    if token.status != "waiting":
+        raise HTTPException(status_code=409, detail="This token can no longer be cancelled. Please speak to the staff.")
+    token.status = "cancelled"
+    token.completed_at = datetime.utcnow()
+    db.commit()
+    recalculate_service_queue(db, token.service_id)
+    return {"status": "cancelled"}
 
 
 @router.patch("/{token_number}/status", response_model=TokenResponse)

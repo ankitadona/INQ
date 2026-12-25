@@ -66,11 +66,16 @@ class TokenResponse(BaseModel):
     estimated_time: str
     status: str
     created_at: datetime
+    cancel_code: Optional[str] = None
     service_option: Optional[str] = None
     meta_info: Optional[Dict[str, Any]] = None
 
     class Config:
         from_attributes = True
+
+
+class TokenCancel(BaseModel):
+    code: str
 
 
 class TokenStatusUpdate(BaseModel):

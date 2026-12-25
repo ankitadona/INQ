@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.database import get_db
+from app.utils.auth import cancel_code
 from app.utils.clock import is_today
 from app.models.models import ServiceQueue, TokenRecord
 from app.schemas.schemas import PrintingTokenRequest, TokenResponse
@@ -91,6 +92,7 @@ def generate_printing_token(req: PrintingTokenRequest, db: Session = Depends(get
         estimated_time=record.estimated_time,
         status=record.status,
         created_at=record.created_at,
+        cancel_code=cancel_code(record),
         service_option=record.service_option,
         meta_info=record.meta_info,
     )
