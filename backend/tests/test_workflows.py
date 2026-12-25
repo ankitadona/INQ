@@ -148,6 +148,17 @@ def test_staff_actions_are_protected():
     assert client.post("/api/admin/dean/reset", headers=fake).status_code == 401
     assert client.post("/api/admin/dean/reset", headers=staff("cafe")).status_code == 403
 
+def test_cancel_moves_the_queue_up():
+    a, b, c = [client.post("/api/dean/token", json={"service_option": "Signature"}).json() for _ in range(3)]
+    before = client.get(f"/api/tokens/{c['token_number']}").json()
+    url = f"/api/tokens/{b['token_number']}/cancel"
+    assert client.post(url, json={"code": "wrong"}).status_code == 404
+    assert client.post(url, json={"code": b["cancel_code"]}).status_code == 200
+    after = client.get(f"/api/tokens/{c['token_number']}").json()
+    assert after["people_ahead"] == before["people_ahead"] - 1
+    assert after["estimated_wait_minutes"] < before["estimated_wait_minutes"]
+    assert client.post(url, json={"code": b["cancel_code"]}).status_code == 409
+
 if __name__ == "__main__":
     setup_module(None)
     test_health_and_root()

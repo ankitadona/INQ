@@ -76,3 +76,9 @@ def current_staff(authorization: str = Header(None), db: Session = Depends(get_d
 def require_department(user: AdminUser, service_id: str):
     if user.department != service_id:
         raise HTTPException(status_code=403, detail="Not allowed for this department")
+
+
+def cancel_code(token) -> str:
+    """Secret given only to whoever took the token, so others cannot cancel it."""
+    data = f"cancel|{token.id}|{token.created_at.isoformat()}"
+    return hmac.new(SECRET_KEY, data.encode(), hashlib.sha256).hexdigest()

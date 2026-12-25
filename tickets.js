@@ -24,7 +24,7 @@
             const d = await res.clone().json();
             const tickets = load();
             tickets[d.service_id] = {
-                id: d.id, number: d.token_number, createdAt: d.created_at,
+                id: d.id, number: d.token_number, code: d.cancel_code, createdAt: d.created_at,
                 due: Date.now() + (d.estimated_wait_minutes || 0) * 60000,
                 time: d.estimated_time, ahead: d.people_ahead, alerted: false,
             };
@@ -46,12 +46,11 @@
                 make("strong", `${NAMES[service]} · Your token ${t.number}`),
                 make("div", `${t.ahead} ahead · ${t.time}`)
             );
-            const forget = make("button", "Remove token", "margin-top:6px;border:0;background:none;color:#7137d9;cursor:pointer;padding:0;text-decoration:underline");
-            forget.onclick = () => {
-                if (!confirm(`Remove token ${t.number} from this device?`)) return;
-                const all = load(); delete all[service]; save(all); render();
-            };
-            card.append(forget);
+            if (t.status !== "serving") {
+                const forget = make("button", "Remove token", "margin-top:6px;border:0;background:none;color:#7137d9;cursor:pointer;padding:0;text-decoration:underline");
+                forget.onclick = () => cancel(service, t, forget);
+                card.append(forget);
+            }
             box.append(card);
         }
         document.body.append(box);
@@ -61,6 +60,31 @@
             // Delay so the page's own "button.disabled = false" runs first
             setTimeout(() => { button.disabled = has; button.style.opacity = has ? "0.5" : ""; }, 100);
         }
+    }
+
+    async function cancel(service, t, button) {
+        const question = t.code
+            ? `Cancel token ${t.number}? You will lose your place.`
+            : `Token ${t.number} can only be hidden on this device. Tell the staff you are leaving. Hide it?`;
+        if (!confirm(question)) return;
+        button.disabled = true;
+        if (t.code) {
+            try {
+                const res = await realFetch(`${window.INQ_API}/tokens/${t.number}/cancel`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ code: t.code }),
+                });
+                if (!res.ok) {
+                    alert((await res.json()).detail || "Could not cancel. Please try again.");
+                    return check();
+                }
+            } catch (e) {
+                button.disabled = false;
+                return alert("Could not reach the server. Your token was not cancelled.");
+            }
+        }
+        const all = load(); delete all[service]; save(all); render();
     }
 
     function popup(service, t) {
@@ -87,7 +111,13 @@
                     // Numbers restart daily, so make sure this is still the same ticket
                     gone = d.id !== t.id || d.created_at !== t.createdAt || ["completed", "cancelled"].includes(d.status);
                     serving = d.status === "serving";
-                    if (!gone) t.ahead = d.people_ahead;
+                    if (!gone) {
+                        t.ahead = d.people_ahead;
+                        t.status = d.status;
+                        // The queue moved: bring the time forward, never push it back
+                        const due = Date.now() + (d.estimated_wait_minutes ?? Infinity) * 60000;
+                        if (due < t.due - 30000) { t.due = due; t.time = d.estimated_time; }
+                    }
                 }
             } catch (e) {}
             const all = load();
