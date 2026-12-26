@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.utils.clock import is_today
+from app.utils.clock import is_today, is_weekend
 from app.models.models import ServiceQueue, TokenRecord
 from app.schemas.schemas import GlobalStatusResponse, QueueStatus
 from app.utils.queue_helpers import (
@@ -75,6 +75,8 @@ def get_all_queues_status(db: Session = Depends(get_db)):
 
         text, badge_class = get_crowd_status(s_id, waiting_count)
         est_time = calculate_estimated_time(s_id, waiting_count, avg_dur)
+        if is_weekend() and s_id != "dean":
+            is_open, est_time = False, "Closed on weekends"
 
         status_map[s_id] = QueueStatus(
             service=s_id,
@@ -118,6 +120,8 @@ def get_single_queue(service_id: str, db: Session = Depends(get_db)):
 
     text, badge_class = get_crowd_status(service_id, waiting_count)
     est_time = calculate_estimated_time(service_id, waiting_count, service_record.avg_duration_minutes)
+    if is_weekend() and service_id != "dean":
+        is_open, est_time = False, "Closed on weekends"
 
     return QueueStatus(
         service=service_id,

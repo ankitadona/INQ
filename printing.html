@@ -1145,7 +1145,11 @@ async function submitJob() {
 
         const confirmation = document.getElementById("confirmation");
 
-        if (res.ok) {
+        if (!res.ok) {
+            confirmation.classList.remove("show");
+            const err = await res.json().catch(() => ({}));
+            alert(typeof err.detail === "string" ? err.detail : "Your print job was not submitted. Please try again.");
+        } else {
             const data = await res.json();
 
             // Update confirmation with real data
@@ -1157,16 +1161,14 @@ async function submitJob() {
 
             // Update live estimate section
             document.getElementById("estimateTime").textContent = data.estimated_time;
+
+            confirmation.classList.add("show");
+            confirmation.scrollIntoView({ behavior: "smooth", block: "center" });
         }
 
-        confirmation.classList.add("show");
-        confirmation.scrollIntoView({ behavior: "smooth", block: "center" });
-
     } catch (e) {
-        // Offline fallback
-        const confirmation = document.getElementById("confirmation");
-        confirmation.classList.add("show");
-        confirmation.scrollIntoView({ behavior: "smooth", block: "center" });
+        confirmation.classList.remove("show");
+        alert("Could not reach the server. Your print job was not submitted. Please try again.");
     }
 
     btn.disabled = false;

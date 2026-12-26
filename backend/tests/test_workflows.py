@@ -11,6 +11,11 @@ from app.database import Base, engine
 
 client = TestClient(app)
 
+# The tests must pass on any day of the week
+from app.utils import clock
+real_is_weekend = clock.is_weekend
+clock.is_weekend = lambda: False
+
 
 def staff(name):
     res = client.post("/api/admin/login", json={"username": name, "password": f"test-{name}"})
@@ -37,7 +42,7 @@ def test_queues_status():
     assert "printing" in data
     assert "cafe" in data
     assert data["dean"]["service"] == "dean"
-    assert data["dean"]["service_hours"] == "9:00 AM – 1:00 PM & 3:00 PM – 5:00 PM"
+    assert data["dean"]["service_hours"] == "Mon–Fri · 9:00 AM – 1:00 PM & 3:00 PM – 5:00 PM"
 
 def test_dean_workflow():
     # 1. Check initial Dean status
@@ -158,6 +163,14 @@ def test_cancel_moves_the_queue_up():
     assert after["people_ahead"] == before["people_ahead"] - 1
     assert after["estimated_wait_minutes"] < before["estimated_wait_minutes"]
     assert client.post(url, json={"code": b["cancel_code"]}).status_code == 409
+
+def test_closed_on_weekends():
+    clock.is_weekend = lambda: True
+    try:
+        assert client.post("/api/printing/token", json={}).status_code == 409
+        assert client.post("/api/cafe/order", json={"items": []}).status_code == 409
+    finally:
+        clock.is_weekend = lambda: False
 
 if __name__ == "__main__":
     setup_module(None)

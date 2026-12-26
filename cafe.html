@@ -1215,7 +1215,11 @@ async function placeOrder() {
             body: JSON.stringify({ items, other_item: otherItem || null }),
         });
 
-        if (res.ok) {
+        if (!res.ok) {
+            confirmation.classList.remove("show");
+            const err = await res.json().catch(() => ({}));
+            alert(typeof err.detail === "string" ? err.detail : "Your order was not placed. Please try again.");
+        } else {
             const data = await res.json();
 
             // Update confirmation with real data
@@ -1227,14 +1231,15 @@ async function placeOrder() {
 
             // Also update pickup box
             document.querySelector(".pickup-time").textContent = data.estimated_time || "Soon";
+
+            confirmation.classList.add("show");
+            confirmation.scrollIntoView({ behavior: "smooth", block: "center" });
         }
 
     } catch (e) {
-        // Offline fallback - show static confirmation
+        confirmation.classList.remove("show");
+        alert("Could not reach the server. Your order was not placed. Please try again.");
     }
-
-    confirmation.classList.add("show");
-    confirmation.scrollIntoView({ behavior: "smooth", block: "center" });
 
     btn.disabled = false;
     btn.textContent = "PLACE ORDER →";

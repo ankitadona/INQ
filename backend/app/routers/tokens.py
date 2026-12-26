@@ -6,7 +6,7 @@ from app.database import get_db
 from app.models.models import AdminUser, ServiceQueue, TokenRecord
 from app.utils.auth import cancel_code, current_staff, require_department
 from app.routers.admin import recalculate_service_queue
-from app.utils.clock import is_today
+from app.utils.clock import is_today, require_weekday
 from app.schemas.schemas import (
     CafeTokenRequest,
     DeanTokenRequest,
@@ -88,7 +88,7 @@ def join_dean_queue(req: DeanTokenRequest, db: Session = Depends(get_db)):
 # PRINTING SHOP QUEUE
 # =========================
 
-@router.post("/printing", response_model=TokenResponse)
+@router.post("/printing", response_model=TokenResponse, dependencies=[Depends(require_weekday)])
 def join_printing_queue(req: PrintingTokenRequest, db: Session = Depends(get_db)):
     """
     Issue a new Printing Shop token (e.g., P-34).
@@ -137,7 +137,7 @@ def join_printing_queue(req: PrintingTokenRequest, db: Session = Depends(get_db)
 # CAMPUS CAFÉ QUEUE
 # =========================
 
-@router.post("/cafe", response_model=TokenResponse)
+@router.post("/cafe", response_model=TokenResponse, dependencies=[Depends(require_weekday)])
 def join_cafe_queue(req: CafeTokenRequest, db: Session = Depends(get_db)):
     """
     Issue a new Campus Café order token (e.g., C-18).
