@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.utils.auth import cancel_code
-from app.utils.clock import is_today
+from app.utils.clock import is_today, is_weekend, require_weekday
 from app.models.models import MenuItem, ServiceQueue, TokenRecord
 from app.schemas.schemas import CafeTokenRequest, TokenResponse
 from app.utils.queue_helpers import (
@@ -62,6 +62,8 @@ def get_cafe_status(db: Session = Depends(get_db)):
 
     crowd_text, crowd_class = get_crowd_status("cafe", waiting_count)
     wait_mins, est_window = estimate_cafe_prep_time(waiting_count, [])
+    if is_weekend():
+        wait_mins, est_window = 0, "Closed on weekends"
 
     return {
         "service": "cafe",
@@ -75,7 +77,7 @@ def get_cafe_status(db: Session = Depends(get_db)):
     }
 
 
-@router.post("/order", response_model=TokenResponse)
+@router.post("/order", response_model=TokenResponse, dependencies=[Depends(require_weekday)])
 def place_cafe_order(req: CafeTokenRequest, db: Session = Depends(get_db)):
     """
     1. Student selects food items from the menu.

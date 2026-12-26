@@ -422,7 +422,7 @@
         <!-- Service Hours Badge (populated by JS) -->
         <div class="hours-badge" id="hoursBadge">
             <span class="hours-dot" id="hoursDot"></span>
-            <span id="hoursText">9:00 AM – 1:00 PM &amp; 3:00 PM – 5:00 PM</span>
+            <span id="hoursText">Mon–Fri · 9:00 AM – 1:00 PM &amp; 3:00 PM – 5:00 PM</span>
         </div>
 
         <!-- Closed notice -->
@@ -676,10 +676,8 @@
                 confirmation.scrollIntoView({ behavior: "smooth", block: "center" });
 
             } catch (e) {
-                // Offline fallback — just show static card
-                const confirmation = document.getElementById("tokenConfirmation");
-                confirmation.classList.add("show");
-                confirmation.scrollIntoView({ behavior: "smooth", block: "center" });
+                document.getElementById("tokenConfirmation").classList.remove("show");
+                alert("Could not reach the server. You have not joined the queue. Please try again.");
             }
 
             btn.disabled = false;

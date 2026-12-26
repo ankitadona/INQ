@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.utils.auth import cancel_code
-from app.utils.clock import is_today
+from app.utils.clock import is_today, is_weekend, require_weekday
 from app.models.models import ServiceQueue, TokenRecord
 from app.schemas.schemas import PrintingTokenRequest, TokenResponse
 from app.utils.queue_helpers import (
@@ -33,6 +33,8 @@ def get_printing_status(db: Session = Depends(get_db)):
 
     crowd_text, crowd_class = get_crowd_status("printing", waiting_count)
     wait_mins, est_reach_time = estimate_printing_time(waiting_count)
+    if is_weekend():
+        wait_mins, est_reach_time = 0, "Closed on weekends"
 
     return {
         "service": "printing",
@@ -46,7 +48,7 @@ def get_printing_status(db: Session = Depends(get_db)):
     }
 
 
-@router.post("/token", response_model=TokenResponse)
+@router.post("/token", response_model=TokenResponse, dependencies=[Depends(require_weekday)])
 def generate_printing_token(req: PrintingTokenRequest, db: Session = Depends(get_db)):
     """
     1. Student takes a printing token.

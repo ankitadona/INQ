@@ -21,8 +21,8 @@ def is_dean_office_open(current_dt: Optional[datetime] = None) -> Tuple[bool, st
         current_dt = now_ist()
 
     cur_time = current_dt.time()
-    is_open = any(start <= cur_time <= end for start, end in DEAN_SLOTS)
-    hours_str = "9:00 AM – 1:00 PM & 3:00 PM – 5:00 PM"
+    is_open = current_dt.weekday() < 5 and any(start <= cur_time <= end for start, end in DEAN_SLOTS)
+    hours_str = "Mon–Fri · 9:00 AM – 1:00 PM & 3:00 PM – 5:00 PM"
 
     return is_open, hours_str
 
@@ -122,7 +122,7 @@ def dean_turn_time(now: datetime, service_minutes: int) -> datetime:
     remaining = timedelta(minutes=service_minutes)
     day = now.date()
     while True:
-        for opens, closes in DEAN_SLOTS:
+        for opens, closes in DEAN_SLOTS if day.weekday() < 5 else []:
             start = max(now, datetime.combine(day, opens, now.tzinfo))
             left = datetime.combine(day, closes, now.tzinfo) - start
             if left <= timedelta(0):
