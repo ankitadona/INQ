@@ -9,6 +9,9 @@ from app.utils.clock import is_today, now_ist
 # DEAN OFFICE TIMING LOGIC
 # =========================
 
+DEAN_SLOTS = [(time(9, 0), time(13, 0)), (time(15, 0), time(17, 0))]
+
+
 def is_dean_office_open(current_dt: Optional[datetime] = None) -> Tuple[bool, str]:
     """
     Checks if current local time is within Dean office service hours:
@@ -18,12 +21,7 @@ def is_dean_office_open(current_dt: Optional[datetime] = None) -> Tuple[bool, st
         current_dt = now_ist()
 
     cur_time = current_dt.time()
-    slot1_start = time(9, 0)
-    slot1_end = time(13, 0)
-    slot2_start = time(15, 0)
-    slot2_end = time(17, 0)
-
-    is_open = (slot1_start <= cur_time <= slot1_end) or (slot2_start <= cur_time <= slot2_end)
+    is_open = any(start <= cur_time <= end for start, end in DEAN_SLOTS)
     hours_str = "9:00 AM – 1:00 PM & 3:00 PM – 5:00 PM"
 
     return is_open, hours_str
@@ -119,18 +117,38 @@ def estimate_cafe_prep_time(orders_ahead: int, items: List[Dict]) -> Tuple[int, 
 # DEAN WAIT TIME ESTIMATION
 # =========================
 
+def dean_turn_time(now: datetime, service_minutes: int) -> datetime:
+    """Counts service_minutes forward from now, using only Dean office open hours."""
+    remaining = timedelta(minutes=service_minutes)
+    day = now.date()
+    while True:
+        for opens, closes in DEAN_SLOTS:
+            start = max(now, datetime.combine(day, opens, now.tzinfo))
+            left = datetime.combine(day, closes, now.tzinfo) - start
+            if left <= timedelta(0):
+                continue
+            if remaining <= left:
+                return start + remaining
+            remaining -= left
+        day += timedelta(days=1)
+
+
 def estimate_dean_wait_time(students_ahead: int, avg_duration_minutes: int = 3) -> Tuple[int, str]:
     """
     Calculates Dean office wait time (~3 minutes per student).
+    Time when the office is closed (including lunch) is skipped.
     """
-    if students_ahead == 0:
+    now = now_ist()
+    if students_ahead == 0 and is_dean_office_open(now)[0]:
         return 0, "No wait (Walk in)"
 
-    wait_minutes = max(avg_duration_minutes, students_ahead * avg_duration_minutes)
-    ready_dt = now_ist() + timedelta(minutes=wait_minutes)
-    ready_time_str = ready_dt.strftime("%I:%M %p").lstrip("0")
+    ready = dean_turn_time(now, students_ahead * avg_duration_minutes)
+    wait_minutes = int((ready - now).total_seconds() // 60)
+    text = ready.strftime("%I:%M %p").lstrip("0")
+    if ready.date() != now.date():
+        text = f"{ready.strftime('%a')} {text}"
 
-    return wait_minutes, ready_time_str
+    return wait_minutes, text
 
 
 # =========================
